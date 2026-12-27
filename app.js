@@ -32,14 +32,42 @@ let ghim = kho.get('ghim', []), db = null;
 const map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: THU ? 12 : 5, maxZoom: THU ? 17 : 19, zoomSnap: .5 });
 map.attributionControl.setPrefix(false);
 const GHICONG = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-if (THU) {
-  const nen = [['z13', 0, [[10.7152108, 106.5351556], [10.8604492, 106.8440246]]], ['z14', 13.2, [[10.7528577, 106.6110778], [10.8254766, 106.7655123]]], ['z15a', 14.2, [[10.7893906, 106.6490389], [10.8256978, 106.7262562]]], ['z15b', 14.2, [[10.7539684, 106.6490389], [10.7902798, 106.7262562]]]];
-  const lop = nen.map(([f, z, b], i) => [z, L.imageOverlay('nen/' + f + '.webp', b, { attribution: GHICONG, zIndex: i + 1, pane: 'tilePane' })]);
-  const chon = () => lop.forEach(([z, o]) => map.getZoom() >= z ? o.addTo(map) : o.remove());
-  map.on('zoomend', chon); map.setMaxBounds([[10.70, 106.52], [10.875, 106.86]]); map.whenReady(chon);
-} else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: GHICONG }).addTo(map);
+const ANH = [['z13', 0, [[10.7152108, 106.5351556], [10.8604492, 106.8440246]]], ['z14', 13.2, [[10.7528577, 106.6110778], [10.8254766, 106.7655123]]], ['z15a', 14.2, [[10.7893906, 106.6490389], [10.8256978, 106.7262562]]], ['z15b', 14.2, [[10.7539684, 106.6490389], [10.7902798, 106.7262562]]]];
+// Ba nền, tự chuyển khi nền trước không tải được: ô ảnh OpenStreetMap, nền vector OpenFreeMap, ảnh có sẵn trong trang.
+let nenDang = '', bo = () => { };
+function nenAnh(vi) {
+  bo(); nenDang = 'anh';
+  const lop = ANH.map(([f, z, b], i) => [z, L.imageOverlay('nen/' + f + '.webp', b, { attribution: GHICONG, zIndex: i + 1, pane: 'tilePane' })]), chon = () => lop.forEach(([z, o]) => map.getZoom() >= z ? o.addTo(map) : o.remove());
+  map.on('zoomend', chon); map.whenReady(chon); bo = () => { map.off('zoomend', chon); lop.forEach(x => x[1].remove()); };
+  if (vi) bao('Máy chưa tải được bản đồ từ mạng, nên đang hiện ảnh có sẵn của trung tâm TP.HCM. Anh thử đổi Wi-Fi sang 4G, hoặc tắt chặn quảng cáo.', 'Tải lại', () => nenOSM(), true);
+}
+function nenOSM() {
+  bo(); nenDang = 'osm'; let duoc = 0, loi = 0, xong = false;
+  const o = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: GHICONG, referrerPolicy: 'strict-origin-when-cross-origin' });
+  const hong = () => { if (!xong && nenDang === 'osm') { xong = true; nenVector(true); } };
+  o.on('tileload', () => duoc++); o.on('tileerror', () => { if (++loi >= 4 && !duoc) hong(); }); o.addTo(map);
+  const h1 = setTimeout(() => duoc || hong(), 8000); bo = () => { xong = true; clearTimeout(h1); o.remove(); };
+  // Máy chủ có thể trả về ảnh báo "Access blocked" mà trình duyệt vẫn coi là tải được, nên hỏi thẳng một ô để biết
+  const p = map.project(map.getCenter(), 13).divideBy(256).floor();
+  fetch(`https://tile.openstreetmap.org/13/${p.x}/${p.y}.png`, { referrerPolicy: 'strict-origin-when-cross-origin' }).then(r => { if (!r.ok) hong(); }).catch(() => { });
+}
+const nap = (t, u) => new Promise((ok, sai) => { const e = document.createElement(t); if (t === 'link') { e.rel = 'stylesheet'; e.href = u; } else e.src = u; e.onload = ok; e.onerror = sai; document.head.append(e); });
+async function nenVector(tuDong) {
+  bo(); nenDang = 'vector'; bo = () => { }; let g = null, h1; const con = () => nenDang === 'vector';
+  try {
+    if (!window.maplibregl) { await Promise.all([nap('link', 'vector/maplibre-gl.css'), nap('script', 'vector/maplibre-gl.js')]); await nap('script', 'vector/leaflet-maplibre-gl.js'); }
+    if (!con()) return;
+    g = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', pane: 'tilePane', attributionControl: false }); g.addTo(map); map.attributionControl.addAttribution(GHIVEC);
+    bo = () => { clearTimeout(h1); map.attributionControl.removeAttribution(GHIVEC); g.remove(); };
+    const m = g.getMaplibreMap(); await new Promise((ok, sai) => { h1 = setTimeout(sai, 12000); m.once('load', ok); }); clearTimeout(h1);
+    if (con() && tuDong) bao('Đã đổi sang nền dự phòng vì nền chính không tải được.');
+  } catch { if (con()) { try { bo(); } catch { } bo = () => { }; nenAnh(true); } }
+}
+const GHIVEC = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © OpenMapTiles, ' + GHICONG;
+const chonNen = k => k === 'vector' ? nenVector() : nenOSM();
 map.createPane('qh').style.zIndex = 350;
 map.setView(st.vt, 13);
+if (THU) { nenAnh(); map.setMaxBounds([[10.70, 106.52], [10.875, 106.86]]); } else setTimeout(() => chonNen(st.nen));
 if (matchMedia('(min-width:900px)').matches) L.control.zoom({ position: 'bottomright' }).addTo(map);
 
 const vong = L.circle(st.vt, { radius: st.bk * 1000, color: '#1463e0', weight: 2, fillOpacity: .04, interactive: false }).addTo(map);
@@ -199,6 +227,7 @@ function bangLop() {
     x.k === 'anh' ? nut2('Khớp lại', () => khop(x)) : null, x.k !== 'mau' ? nut2('Gỡ', () => { x.o.remove(); lops = lops.filter(y => y !== x); idb(s => s.delete(x.id)).catch(() => { }); bangLop(); bao('Đã gỡ lớp ' + x.ten + '.', 'Hoàn tác', () => { lops.push(x); if (x.bat) x.o.addTo(map); giu(x); if (dang === 'lop') bangLop(); }); }) : null);
   const nut2 = (t, f) => h('button', { textContent: t, onclick: f });
   mo('lop', 'Lớp quy hoạch', [...lops, MAUQH].map(dongL), h('label', { className: 'o', htmlFor: 'mo' }, 'Độ đậm của lớp'), h('input', { type: 'range', id: 'mo', min: 0, max: 1, step: .05, value: st.mo, oninput: e => { st.mo = +e.target.value; datMo(); luu(); } }),
+    THU ? null : h('h3', { textContent: 'Nền bản đồ' }), THU ? null : h('div', { className: 'nuts' }, [['osm', 'Đầy đủ, nhẹ'], ['vector', 'Nét khi phóng to']].map(([v, t]) => { const b = nut(t, () => { st.nen = v; luu(); chonNen(v); bangLop(); }, nenDang === v ? 'c' : ''); b.setAttribute('aria-pressed', nenDang === v); return b; })),
     h('h3', { textContent: 'Đưa quy hoạch vào' }), h('div', { className: 'nuts' }, nut('Chồng ảnh bản vẽ', () => $('f-anh').click(), 'c'), nut('Mở file GeoJSON', () => $('f-geo').click())), h('p', { textContent: 'Ảnh chụp từ PDF hay từ cổng quy hoạch đều được. Anh chạm 2 điểm trên ảnh và 2 điểm đó ngoài bản đồ, ảnh tự xoay và khớp. File GeoJSON dùng toạ độ VN-2000 105°45′ cũng được.' }),
     h('h3', { textContent: 'Trang chính thức' }), h('div', { className: 'nuts' }, lk('Cổng quy hoạch TP.HCM', 'https://gisxaydung.tphcm.gov.vn'), lk('Dữ liệu mở TP.HCM', 'https://opendata.hochiminhcity.gov.vn/')), h('p', { textContent: 'Thông tin trên cổng chỉ để tham khảo. Cần căn cứ thì xin văn bản ở Sở Quy hoạch - Kiến trúc.' }));
 }
