@@ -23,7 +23,7 @@ const MAU = (() => {
 })();
 
 /* ---------- Trạng thái ---------- */
-const st = Object.assign({ l: 'ban', bk: 2, muc: 0, vt: [10.7905, 106.6862], mo: .6 }, kho.get('st', {}));
+const st = Object.assign({ l: 'ban', bk: 2, muc: 0, vt: [10.7905, 106.6862], mo: .75 }, kho.get('st', {}));
 if (st.anMau) st.hienMau = 0; delete st.anMau;
 const luu = () => kho.set('st', st);
 const MUC = { ban: [['Mọi mức giá', 0, 1e9], ['Dưới 3 tỷ', 0, 3000], ['3 đến 5 tỷ', 3000, 5000], ['5 đến 10 tỷ', 5000, 10000], ['Trên 10 tỷ', 10000, 1e9]], thue: [['Mọi mức giá', 0, 1e9], ['Dưới 5 triệu', 0, 5], ['5 đến 10 triệu', 5, 10], ['10 đến 20 triệu', 10, 20], ['Trên 20 triệu', 20, 1e9]], het: [['Mọi mức giá', 0, 1e9]] };
@@ -118,6 +118,7 @@ let hen; function bao(t, nut, viec, lau) { clearTimeout(hen); $('bao-t').textCon
 const nut = (t, f, c = '') => h('button', { className: 'b ' + c, textContent: t, onclick: f });
 const lk = (t, u, c = '') => h('a', { className: 'b ' + c, textContent: t, href: u, target: '_blank', rel: 'noopener' });
 const GULAND = 'https://guland.vn/soi-quy-hoach';
+const TIN = () => { const t = st.l === 'thue'; return [['Batdongsan.com.vn', t ? 'https://batdongsan.com.vn/nha-dat-cho-thue-tp-hcm' : 'https://batdongsan.com.vn/nha-dat-ban-tp-hcm'], ['Nhà Tốt', t ? 'https://www.nhatot.com/thue-nha-dat-tp-ho-chi-minh' : 'https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh'], ['Guland', GULAND]]; };
 const chep = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = 'Đã chép'; } catch { b.textContent = t; } };
 const hang = t => h('button', { className: 'dong', onclick: () => { map.setView(t.ll, Math.max(map.getZoom(), 15), { animate: false }); the(t); } }, h('b', { className: t.l, textContent: giaDu(t) }), h('small', { textContent: kc(t.d) }), h('small', { textContent: t.ten + (t.dt ? ', ' + so(t.dt) + ' m²' : '') + (t.khu ? ', ' + t.khu : '') }), h('small', { textContent: t.mau ? 'Mẫu' : 'Anh ghim' }));
 function nhom(t) { mo('nhom', t.length + ' căn gần nhau', nut('Phóng gần chỗ này', () => map.fitBounds(L.latLngBounds(t.map(x => x.ll)).pad(.3), { maxZoom: 17 })), h('div', { style: 'height:12px' }), t.map(hang)); }
@@ -125,9 +126,10 @@ function danhSach() {
   mo('ds', 'Quanh vị trí đang chọn', h('p', { textContent: ds.length ? ds.length + ' căn trong ' + st.bk + ' km, gần nhất ở trên.' + (anMau() ? '' : ' Tin có chữ Mẫu là dữ liệu mẫu, không phải nhà thật.') : 'Chưa có căn nào khớp. Nới bán kính, đổi mức giá, hoặc bấm dấu cộng để ghim một căn.' }),
     ds.slice(0, 60).map(hang), ngoai.length ? [h('h3', { textContent: 'Đã ghim, nằm ngoài vòng' }), ngoai.map(hang)] : null,
     ds.length > 60 ? h('p', { textContent: 'Còn ' + (ds.length - 60) + ' căn xa hơn. Thu nhỏ bán kính để xem gọn hơn.' }) : null,
+    h('h3', { textContent: st.l === 'thue' ? 'Tìm tin cho thuê thật' : 'Tìm tin bán thật' }), h('div', { className: 'nuts' }, TIN().map(([t, u]) => lk(t, u))), h('h3', { textContent: 'Căn anh đã ghim' }),
     THU ? null : h('p', { textContent: 'Căn anh ghim nằm trên máy này. Muốn xem ở máy khác thì chép ra rồi dán vào máy đó.' }),
     THU ? null : h('div', { className: 'nuts' }, nut('Chép căn đã ghim', e => ghim.length ? chep(MA + JSON.stringify(ghim.map(sach)), e.target) : bao('Anh chưa ghim căn nào.')), nut('Dán từ máy khác', dan)),
-    h('div', { className: 'nuts' }, lk('Tìm nhà trên Guland', GULAND), nut(anMau() ? 'Hiện tin mẫu' : 'Ẩn tin mẫu', () => { st.hienMau = anMau() ? 1 : 0; luu(); loc(); danhSach(); })));
+    h('div', { className: 'nuts' }, nut(anMau() ? 'Hiện tin mẫu' : 'Ẩn tin mẫu', () => { st.hienMau = anMau() ? 1 : 0; luu(); loc(); danhSach(); })));
 }
 function the(t) {
   const td = t.ll.map(x => x.toFixed(6)).join(', ');
@@ -250,15 +252,33 @@ const dung = x => { x.o = x.k === 'anh' ? new AnhQH(URL.createObjectURL(x.d), x.
 const datMo = () => { map.getPane('qh').style.opacity = st.mo; };
 datMo();
 idb(s => s.getAll()).then(a => { for (const x of a || []) try { lops.push(dung(x)); } catch { } if (dang === 'lop') bangLop(); }).catch(() => { });
-const MAUQH = { id: 'mau', ten: 'Lớp mẫu', k: 'mau', bat: false, o: (() => { const c = [10.7905, 106.6862], o = (x, y, w, t) => { const p = [[x, y], [x + w[0], y], [x + w[0], y + w[1]], [x, y + w[1]]].map(([a, b]) => [c[0] + b, c[1] + a]); return [L.polygon(p, { renderer: veQH, color: '#17191b', weight: 1, fillColor: mauO({ ten: t }), fillOpacity: .75, interactive: false }), L.marker([c[0] + y + w[1] / 2, c[1] + x + w[0] / 2], { pane: 'qh', interactive: false, icon: L.divIcon({ className: 'mauqh', html: 'MẪU<br>' + t, iconSize: [110, 34] }) })]; };
-  return L.layerGroup([o(-.014, -.004, [.012, .012], 'Đất ở'), o(-.001, -.004, [.012, .012], 'Hỗn hợp'), o(-.014, -.016, [.012, .011], 'Cây xanh'), o(-.001, -.016, [.012, .011], 'Giáo dục')].flat()); })() };
+// Lớp quy hoạch có sẵn: bản vẽ nhà nước đã công bố, đã khớp toạ độ và cắt thành ô nhỏ, bật lớp nào mới tải lớp đó
+const SO = 'Sở Quy hoạch - Kiến trúc TP.HCM', TT = { so: 'Quyết định 7308/QĐ-UBND, ngày 31/10/2026', do: 'Quy hoạch tổng thể TP.HCM thời kỳ 2025 đến 2050, tầm nhìn 100 năm', dv: SO, link: 'https://qhkt.hochiminhcity.gov.vn/quy-hoach-tong-the-tphcm-thoi-ky-2025-2050-tam-nhin-100-nam/26-ban-ve-gioi-thieu-tai-hoi-nghi-cong-bo-quy-hoach-tong-the-tphcm-giai-doan-2025-2050-tam-nhin-100-nam-3784.html', lech: 'khoảng 50 đến 100 m', luu: 'Bản vẽ tỉ lệ toàn thành phố, chỉ để xem hướng phát triển, không dùng để xét một thửa. Sở ghi hồ sơ đang tiếp tục rà soát để đóng dấu xác nhận.', z: [8, 12], b: [[10.30, 106.25], [11.33, 107.62]] };
+const QH = [
+  { id: 'phan-khu-trung-tam', ten: 'Phân khu 1/2000 trung tâm 930 ha', phu: 'Từng ô phố, khu Quận 1, 3, 4 cũ', so: 'Quyết định 6708/QĐ-UBND, ngày 29/12/2012', do: 'Quy hoạch phân khu 1/2000 khu trung tâm hiện hữu TP.HCM, bản đồ tổng mặt bằng sử dụng đất, tờ 1 đến 4', dv: 'UBND phường Bến Thành', link: 'https://phuongbenthanh.gov.vn/ban-do-quy-hoach-tong-mat-bang-su-dung-dat-do-an-quy-hoach-chi-tiet-xay-dung-do-thi-ty-le-1-2000-quy-hoach-phan-khu-khu-trung-tam-hien-huu-thanh-pho-ho-chi-minh-930ha/', lech: 'khoảng 2 đến 5 m', luu: 'Duyệt từ năm 2012 nên có thể đã được điều chỉnh từng ô. Khu bờ Tây sông Sài Gòn và Tân Cảng chưa đưa vào. Chỉ tiêu trong vòng tròn mỗi ô thì mở bản vẽ gốc để đọc.', z: [12, 17], b: [[10.7607, 106.6818], [10.7940, 106.7100]] },
+  { id: 'su-dung-dat', ten: 'Định hướng sử dụng đất', phu: 'Toàn thành phố, duyệt 31/10/2026', ...TT },
+  { id: 'duong-bo', ten: 'Đường bộ, cao tốc, vành đai', phu: 'Toàn thành phố, duyệt 31/10/2026', ...TT },
+  { id: 'duong-sat', ten: 'Metro, đường sắt, đường thuỷ', phu: 'Toàn thành phố, duyệt 31/10/2026', ...TT }];
+st.qh = st.qh || {}; if (st.mo === .6) st.mo = .75;
+function batQH(x, bat) {
+  st.qh[x.id] = bat ? 1 : 0; luu(); if (!bat) return x.o?.remove();
+  x.o = x.o || L.tileLayer(`quy-hoach/${x.id}/{z}/{x}/{y}.webp`, { pane: 'qh', zIndex: ['su-dung-dat', 'phan-khu-trung-tam', 'duong-bo', 'duong-sat'].indexOf(x.id) + 1, bounds: x.b, minNativeZoom: x.z[0], maxNativeZoom: x.z[1], minZoom: x.z[0], maxZoom: 19, attribution: 'Quy hoạch: ' + x.dv, errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==' }); x.o.addTo(map);
+}
+const thayQH = x => map.getZoom() >= x.z[0] && map.getBounds().intersects(x.b);
+const toiQH = x => map.fitBounds(x.z[1] > 13 ? x.b : L.latLng(st.vt).toBounds(16000));
+if (!THU) QH.forEach(x => st.qh[x.id] && batQH(x, true));
+function bangQH(x) {
+  mo('qh', x.ten, h('p', { textContent: x.do + '.' }), [['Quyết định duyệt', x.so], ['Nơi công bố', x.dv], ['Lệch so với bản đồ nền', x.lech]].map(([k, v]) => h('div', { className: 'lop' }, h('span', {}, h('small', { textContent: k }), v))), h('p', { textContent: x.luu + ' Lớp này chỉ để tham khảo. Cần căn cứ thì xin văn bản ở Sở Quy hoạch - Kiến trúc.' }),
+    h('div', { className: 'nuts' }, nut('Xem trên bản đồ', () => { batQH(x, true); if (rong.matches) bangLop(); else dong(); if (!thayQH(x)) toiQH(x); }, 'c'), lk('Mở bản vẽ gốc', x.link)), h('h3', { textContent: 'Chú giải' }), h('img', { src: `quy-hoach/cg-${x.id}.webp`, alt: 'Bảng ký hiệu trên bản vẽ gốc', style: 'width:100%;background:#fff;border-radius:12px;padding:8px' }));
+}
 function bangLop() {
-  const dongL = x => h('div', { className: 'lop' }, h('input', { type: 'checkbox', checked: x.bat, id: 'l-' + x.id, onchange: e => { x.bat = e.target.checked; x.bat ? x.o.addTo(map) : x.o.remove(); if (x.k !== 'mau') giu(x); } }), h('label', { htmlFor: 'l-' + x.id, style: 'flex:1' }, h('span', { textContent: x.ten }), h('small', { textContent: x.k === 'mau' ? 'Vẽ để thử nút bật tắt, không phải quy hoạch thật' : x.k === 'anh' ? 'Ảnh anh đưa vào, lưu trên máy này' : 'File dữ liệu anh đưa vào, lưu trên máy này' })),
-    x.k === 'anh' ? nut2('Khớp lại', () => khop(x)) : null, x.k !== 'mau' ? nut2('Gỡ', () => { x.o.remove(); lops = lops.filter(y => y !== x); idb(s => s.delete(x.id)).catch(() => { }); bangLop(); bao('Đã gỡ lớp ' + x.ten + '.', 'Hoàn tác', () => { lops.push(x); if (x.bat) x.o.addTo(map); giu(x); if (dang === 'lop') bangLop(); }); }) : null);
+  const dongL = x => h('div', { className: 'lop' }, h('input', { type: 'checkbox', checked: x.bat, id: 'l-' + x.id, onchange: e => { x.bat = e.target.checked; x.bat ? x.o.addTo(map) : x.o.remove(); giu(x); } }), h('label', { htmlFor: 'l-' + x.id, style: 'flex:1' }, h('span', { textContent: x.ten }), h('small', { textContent: x.k === 'anh' ? 'Ảnh anh đưa vào, lưu trên máy này' : 'File dữ liệu anh đưa vào, lưu trên máy này' })),
+    x.k === 'anh' ? nut2('Khớp lại', () => khop(x)) : null, nut2('Gỡ', () => { x.o.remove(); lops = lops.filter(y => y !== x); idb(s => s.delete(x.id)).catch(() => { }); bangLop(); bao('Đã gỡ lớp ' + x.ten + '.', 'Hoàn tác', () => { lops.push(x); if (x.bat) x.o.addTo(map); giu(x); if (dang === 'lop') bangLop(); }); }));
   const nut2 = (t, f) => h('button', { textContent: t, onclick: f });
-  mo('lop', 'Lớp quy hoạch', [...lops, MAUQH].map(dongL), h('label', { className: 'o', htmlFor: 'mo' }, 'Độ đậm của lớp'), h('input', { type: 'range', id: 'mo', min: 0, max: 1, step: .05, value: st.mo, oninput: e => { st.mo = +e.target.value; datMo(); luu(); } }),
+  const dongQ = x => h('div', { className: 'lop' }, h('input', { type: 'checkbox', checked: !!st.qh[x.id], id: 'q-' + x.id, onchange: e => { batQH(x, e.target.checked); if (e.target.checked && !thayQH(x)) toiQH(x); } }), h('label', { htmlFor: 'q-' + x.id, style: 'flex:1' }, h('span', { textContent: x.ten }), h('small', { textContent: x.phu })), nut2('Chú giải', () => bangQH(x)));
+  mo('lop', 'Lớp quy hoạch', THU ? null : QH.map(dongQ), lops.length ? [h('h3', { textContent: 'Lớp anh đưa vào' }), lops.map(dongL)] : null, h('label', { className: 'o', htmlFor: 'mo' }, 'Độ đậm của lớp'), h('input', { type: 'range', id: 'mo', min: 0, max: 1, step: .05, value: st.mo, oninput: e => { st.mo = +e.target.value; datMo(); luu(); } }),
     THU ? null : h('h3', { textContent: 'Nền bản đồ' }), THU ? null : h('div', { className: 'nuts' }, [['osm', 'Đầy đủ, nhẹ'], ['vector', 'Nét khi phóng to']].map(([v, t]) => { const b = nut(t, () => { st.nen = v; luu(); chonNen(v); bangLop(); }, nenDang === v ? 'c' : ''); b.setAttribute('aria-pressed', nenDang === v); return b; })),
-    h('h3', { textContent: 'Đưa quy hoạch vào' }), h('div', { className: 'nuts' }, nut('Chồng ảnh bản vẽ', () => $('f-anh').click(), 'c'), nut('Mở file GeoJSON', () => $('f-geo').click())), h('p', { textContent: 'Ảnh chụp từ PDF hay từ cổng quy hoạch đều được. Anh chạm 2 điểm trên ảnh và 2 điểm đó ngoài bản đồ, ảnh tự xoay và khớp. File GeoJSON dùng toạ độ VN-2000 105°45′ cũng được.' }),
+    h('h3', { textContent: 'Đưa thêm quy hoạch vào' }), h('div', { className: 'nuts' }, nut('Chồng ảnh bản vẽ', () => $('f-anh').click(), 'c'), nut('Mở file GeoJSON', () => $('f-geo').click())), h('p', { textContent: 'Ảnh chụp từ PDF hay từ cổng quy hoạch đều được. Anh chạm 2 điểm trên ảnh và 2 điểm đó ngoài bản đồ, ảnh tự xoay và khớp. File GeoJSON dùng toạ độ VN-2000 105°45′ cũng được.' }),
     h('h3', { textContent: 'Trang chính thức' }), h('div', { className: 'nuts' }, lk('Cổng quy hoạch TP.HCM', 'https://gisxaydung.tphcm.gov.vn'), lk('Dữ liệu mở TP.HCM', 'https://opendata.hochiminhcity.gov.vn/')), h('p', { textContent: 'Thông tin trên cổng chỉ để tham khảo. Cần căn cứ thì xin văn bản ở Sở Quy hoạch - Kiến trúc.' }));
 }
 async function nhoLai(f) { const u = URL.createObjectURL(f), i = await new Promise((ok, sai) => { const x = new Image(); x.onload = () => ok(x); x.onerror = () => sai(); x.src = u; }), k = Math.min(1, 3000 / Math.max(i.naturalWidth, i.naturalHeight)), c = h('canvas', { width: Math.round(i.naturalWidth * k), height: Math.round(i.naturalHeight * k) }); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); const d = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .85)); return [d, c.width, c.height]; }
