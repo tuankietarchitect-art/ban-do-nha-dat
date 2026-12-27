@@ -21,9 +21,15 @@ const ToaDo = (() => {
   }
   const laVN = (x, y) => (x > 1e5 && x < 9e5 && y > 9e5 && y < 2.7e6);
   // Nhận: "10.79, 106.68", link Google Maps đầy đủ, hoặc X/Y VN-2000 trên sổ
+  // Chỉ nhận toạ độ viết rõ (ít nhất 4 số lẻ), để số nhà hay diện tích trong link tin không bị hiểu nhầm
+  function tim(s) {
+    s = String(s).replace(/%2C/gi, ','); const la = s.match(/[?&#]lat(?:itude)?=(-?\d{1,2}\.\d+)/i), lo = s.match(/[?&#](?:lng|lon|long|longitude)=(-?\d{2,3}\.\d+)/i);
+    const m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || (la && lo ? [0, la[1], lo[1]] : 0) || s.match(/(?:^|[^\d.])(\d{1,2}\.\d{4,}),\s*(\d{3}\.\d{4,})/); if (!m) return null;
+    const u = +m[1], v = +m[2]; return u > 6 && u < 25 && v > 100 && v < 118 ? [u, v] : null;
+  }
   function doc(s, kt) {
-    s = String(s).trim();
-    let m = s.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || s.match(/[@=](-?\d{1,2}\.\d+),\s*(-?\d{2,3}\.\d+)/);
+    s = String(s).trim(); const t = tim(s); if (t) return { ll: t };
+    let m = s.match(/[@=](-?\d{1,2}\.\d+),\s*(-?\d{2,3}\.\d+)/); if (!m && /^https?:/i.test(s)) return null;
     if (!m) { const n = (s.replace(/(\d{6,7}),(\d{1,3})(?!\d)/g, '$1.$2').match(/-?\d+(?:\.\d+)?/g) || []); if (n.length < 2) return null; m = [0, n[0], n[1]]; }
     let u = +m[1], v = +m[2];
     if (laVN(v, u)) return { ll: vn2000(v, u, kt), vn: true };
@@ -31,6 +37,6 @@ const ToaDo = (() => {
     if (u > 100 && u < 112 && v > 6 && v < 25) [u, v] = [v, u];
     return u > 6 && u < 25 && v > 100 && v < 118 ? { ll: [u, v] } : null;
   }
-  return { vn2000, laVN, doc };
+  return { vn2000, laVN, doc, tim };
 })();
 if (typeof module !== 'undefined') module.exports = ToaDo;

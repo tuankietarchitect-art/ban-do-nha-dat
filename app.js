@@ -23,10 +23,12 @@ const MAU = (() => {
 })();
 
 /* ---------- Trạng thái ---------- */
-const st = Object.assign({ l: 'ban', bk: 2, muc: 0, vt: [10.7905, 106.6862], anMau: 0, mo: .6 }, kho.get('st', {}));
+const st = Object.assign({ l: 'ban', bk: 2, muc: 0, vt: [10.7905, 106.6862], mo: .6 }, kho.get('st', {}));
+if (st.anMau) st.hienMau = 0; delete st.anMau;
 const luu = () => kho.set('st', st);
 const MUC = { ban: [['Mọi mức giá', 0, 1e9], ['Dưới 3 tỷ', 0, 3000], ['3 đến 5 tỷ', 3000, 5000], ['5 đến 10 tỷ', 5000, 10000], ['Trên 10 tỷ', 10000, 1e9]], thue: [['Mọi mức giá', 0, 1e9], ['Dưới 5 triệu', 0, 5], ['5 đến 10 triệu', 5, 10], ['10 đến 20 triệu', 10, 20], ['Trên 20 triệu', 20, 1e9]], het: [['Mọi mức giá', 0, 1e9]] };
 let ghim = kho.get('ghim', []), db = null;
+const anMau = () => st.hienMau == null ? ghim.length > 0 : !st.hienMau; // có căn thật thì tự ẩn tin mẫu, trừ khi anh bật lại
 
 /* ---------- Bản đồ ---------- */
 const map = L.map('map', { zoomControl: false, attributionControl: true, minZoom: THU ? 12 : 5, maxZoom: THU ? 17 : 19, zoomSnap: .5 });
@@ -35,31 +37,33 @@ const GHICONG = '© <a href="https://www.openstreetmap.org/copyright" target="_b
 const ANH = [['z13', 0, [[10.7152108, 106.5351556], [10.8604492, 106.8440246]]], ['z14', 13.2, [[10.7528577, 106.6110778], [10.8254766, 106.7655123]]], ['z15a', 14.2, [[10.7893906, 106.6490389], [10.8256978, 106.7262562]]], ['z15b', 14.2, [[10.7539684, 106.6490389], [10.7902798, 106.7262562]]]];
 // Ba nền, tự chuyển khi nền trước không tải được: ô ảnh OpenStreetMap, nền vector OpenFreeMap, ảnh có sẵn trong trang.
 let nenDang = '', bo = () => { };
+function lotAnh() { // trả về hàm gỡ
+  const lop = ANH.map(([f, z, b], i) => [z, L.imageOverlay('nen/' + f + '.webp', b, { attribution: GHICONG, zIndex: i - 9, pane: 'tilePane' })]), chon = () => lop.forEach(([z, o]) => map.getZoom() >= z ? o.addTo(map) : o.remove());
+  map.on('zoomend', chon); map.whenReady(chon); return () => { map.off('zoomend', chon); lop.forEach(x => x[1].remove()); };
+}
 function nenAnh(vi) {
-  bo(); nenDang = 'anh';
-  const lop = ANH.map(([f, z, b], i) => [z, L.imageOverlay('nen/' + f + '.webp', b, { attribution: GHICONG, zIndex: i + 1, pane: 'tilePane' })]), chon = () => lop.forEach(([z, o]) => map.getZoom() >= z ? o.addTo(map) : o.remove());
-  map.on('zoomend', chon); map.whenReady(chon); bo = () => { map.off('zoomend', chon); lop.forEach(x => x[1].remove()); };
+  bo(); nenDang = 'anh'; bo = lotAnh();
   if (vi) bao('Máy chưa tải được bản đồ từ mạng, nên đang hiện ảnh có sẵn của trung tâm TP.HCM. Anh thử đổi Wi-Fi sang 4G, hoặc tắt chặn quảng cáo.', 'Tải lại', () => nenOSM(), true);
 }
 function nenOSM() {
-  bo(); nenDang = 'osm'; let duoc = 0, loi = 0, xong = false;
+  bo(); nenDang = 'osm'; let duoc = 0, loi = 0, xong = false, goLot = null; // mạng chậm thì lót ảnh có sẵn trước, có ô thật thì gỡ
   const o = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: GHICONG, referrerPolicy: 'strict-origin-when-cross-origin' });
   const hong = () => { if (!xong && nenDang === 'osm') { xong = true; nenVector(true); } };
-  o.on('tileload', () => duoc++); o.on('tileerror', () => { if (++loi >= 4 && !duoc) hong(); }); o.addTo(map);
-  const h1 = setTimeout(() => duoc || hong(), 8000); bo = () => { xong = true; clearTimeout(h1); o.remove(); };
+  o.on('tileload', () => duoc++); o.on('load', () => { if (duoc) { clearTimeout(h2); goLot?.(); goLot = null; } }); o.on('tileerror', () => { if (++loi >= 4 && !duoc) hong(); }); o.addTo(map);
+  const h1 = setTimeout(() => duoc || hong(), 8000), h2 = setTimeout(() => { if (!duoc) goLot = lotAnh(); }, 1500); bo = () => { xong = true; clearTimeout(h1); clearTimeout(h2); goLot?.(); o.remove(); };
   // Máy chủ có thể trả về ảnh báo "Access blocked" mà trình duyệt vẫn coi là tải được, nên hỏi thẳng một ô để biết
   const p = map.project(map.getCenter(), 13).divideBy(256).floor();
   fetch(`https://tile.openstreetmap.org/13/${p.x}/${p.y}.png`, { referrerPolicy: 'strict-origin-when-cross-origin' }).then(r => { if (!r.ok) hong(); }).catch(() => { });
 }
 const nap = (t, u) => new Promise((ok, sai) => { const e = document.createElement(t); if (t === 'link') { e.rel = 'stylesheet'; e.href = u; } else e.src = u; e.onload = ok; e.onerror = sai; document.head.append(e); });
 async function nenVector(tuDong) {
-  bo(); nenDang = 'vector'; bo = () => { }; let g = null, h1; const con = () => nenDang === 'vector';
+  bo(); nenDang = 'vector'; let goLot = lotAnh(); bo = () => goLot(); let g = null, h1; const con = () => nenDang === 'vector';
   try {
     if (!window.maplibregl) { await Promise.all([nap('link', 'vector/maplibre-gl.css'), nap('script', 'vector/maplibre-gl.js')]); await nap('script', 'vector/leaflet-maplibre-gl.js'); }
     if (!con()) return;
     g = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', pane: 'tilePane', attributionControl: false }); g.addTo(map); map.attributionControl.addAttribution(GHIVEC);
-    bo = () => { clearTimeout(h1); map.attributionControl.removeAttribution(GHIVEC); g.remove(); };
-    const m = g.getMaplibreMap(); await new Promise((ok, sai) => { h1 = setTimeout(sai, 12000); m.once('load', ok); }); clearTimeout(h1);
+    bo = () => { goLot(); clearTimeout(h1); map.attributionControl.removeAttribution(GHIVEC); g.remove(); };
+    const m = g.getMaplibreMap(); await new Promise((ok, sai) => { h1 = setTimeout(sai, 12000); m.once('load', ok); }); clearTimeout(h1); goLot();
     if (con() && tuDong) bao('Đã đổi sang nền dự phòng vì nền chính không tải được.');
   } catch { if (con()) { try { bo(); } catch { } bo = () => { }; nenAnh(true); } }
 }
@@ -80,19 +84,20 @@ function mauQuanh() {
   const G = [10.7905, 106.6862]; if (map.distance(G, st.vt) < 4000) return MAU;
   const a = st.vt[0] - G[0], b = st.vt[1] - G[1]; return MAU.map(t => ({ ...t, khu: '', ll: [t.ll[0] + a, t.ll[1] + b] }));
 }
-let ds = [];
+let ds = [], ngoai = []; // ngoai: căn đã ghim nằm ngoài vòng, vẫn vẽ trên bản đồ
 function loc() {
   const m = MUC[st.l][st.muc] || MUC[st.l][0], c = L.latLng(st.vt);
-  ds = [...(st.anMau ? [] : mauQuanh()), ...ghim].filter(t => (st.l === 'het' || t.l === st.l) && t.gia >= m[1] && t.gia < m[2]).map(t => ({ ...t, d: map.distance(c, t.ll) })).filter(t => t.d <= st.bk * 1000).sort((a, b) => a.d - b.d);
+  ds = [...(anMau() ? [] : mauQuanh()), ...ghim].filter(t => (st.l === 'het' || t.l === st.l) && t.gia >= m[1] && t.gia < m[2]).map(t => ({ ...t, d: map.distance(c, t.ll) })).sort((a, b) => a.d - b.d);
+  ngoai = ds.filter(t => !t.mau && t.d > st.bk * 1000); ds = ds.filter(t => t.d <= st.bk * 1000);
   const nB = ds.filter(t => t.l === 'ban').length, nT = ds.length - nB;
   $('dem').textContent = st.l === 'het' ? nB + ' bán, ' + nT + ' cho thuê' : ds.length + ' căn ' + (st.l === 'ban' ? 'đang bán' : 'cho thuê');
-  $('ghi').textContent = st.anMau ? 'Căn anh đã ghim' : 'Dữ liệu mẫu, chạm để xem danh sách';
+  $('ghi').textContent = anMau() ? 'Căn anh đã ghim' : 'Dữ liệu mẫu, chạm để xem danh sách';
   ve(); if (dang === 'ds') danhSach();
 }
 function ve() {
   nhan.clearLayers();
   const z = map.getZoom(), nh = [];
-  for (const t of ds) {
+  for (const t of [...ds, ...ngoai]) {
     const p = map.project(t.ll, z), g = !t.mau && z >= 15 ? null : nh.find(n => n.l === t.l && Math.abs(n.p.x - p.x) < 60 && Math.abs(n.p.y - p.y) < 23);
     if (g) g.t.push(t); else nh.push({ l: t.l, p, t: [t] });
   }
@@ -106,28 +111,30 @@ map.on('zoomend', ve);
 
 /* ---------- Khung nội dung ---------- */
 let dang = '', rong = matchMedia('(min-width:900px)');
-function mo(ten, tieu, ...k) { dang = ten; $('to-t').textContent = tieu; $('nd').replaceChildren(...k.flat().filter(x => x != null)); $('nd').scrollTop = 0; $('to').hidden = false; }
+function mo(ten, tieu, ...k) { dang = ten; $('to-t').textContent = tieu; $('nd').replaceChildren(...k.flat(3).filter(x => x != null)); $('nd').scrollTop = 0; $('to').hidden = false; }
 function dong() { dang = ''; $('to').hidden = true; if (rong.matches) danhSach(); }
 $('dong').onclick = dong; $('dong').hidden = false;
 let hen; function bao(t, nut, viec, lau) { clearTimeout(hen); $('bao-t').textContent = t; $('bao-n').hidden = !nut; $('bao-n').textContent = nut || ''; $('bao-n').onclick = () => { $('bao').hidden = true; viec?.(); }; $('bao').hidden = false; if (!lau) hen = setTimeout(() => $('bao').hidden = true, 6000); }
 const nut = (t, f, c = '') => h('button', { className: 'b ' + c, textContent: t, onclick: f });
 const lk = (t, u, c = '') => h('a', { className: 'b ' + c, textContent: t, href: u, target: '_blank', rel: 'noopener' });
+const GULAND = 'https://guland.vn/soi-quy-hoach';
 const chep = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = 'Đã chép'; } catch { b.textContent = t; } };
-const hang = t => h('button', { className: 'dong', onclick: () => { map.setView(t.ll, Math.max(map.getZoom(), 15)); the(t); } }, h('b', { className: t.l, textContent: giaDu(t) }), h('small', { textContent: kc(t.d) }), h('small', { textContent: t.ten + (t.dt ? ', ' + so(t.dt) + ' m²' : '') + (t.khu ? ', ' + t.khu : '') }), h('small', { textContent: t.mau ? 'Mẫu' : 'Anh ghim' }));
+const hang = t => h('button', { className: 'dong', onclick: () => { map.setView(t.ll, Math.max(map.getZoom(), 15), { animate: false }); the(t); } }, h('b', { className: t.l, textContent: giaDu(t) }), h('small', { textContent: kc(t.d) }), h('small', { textContent: t.ten + (t.dt ? ', ' + so(t.dt) + ' m²' : '') + (t.khu ? ', ' + t.khu : '') }), h('small', { textContent: t.mau ? 'Mẫu' : 'Anh ghim' }));
 function nhom(t) { mo('nhom', t.length + ' căn gần nhau', nut('Phóng gần chỗ này', () => map.fitBounds(L.latLngBounds(t.map(x => x.ll)).pad(.3), { maxZoom: 17 })), h('div', { style: 'height:12px' }), t.map(hang)); }
 function danhSach() {
-  mo('ds', 'Quanh vị trí đang chọn', h('p', { textContent: ds.length ? ds.length + ' căn trong ' + st.bk + ' km, gần nhất ở trên.' + (st.anMau ? '' : ' Tin có chữ Mẫu là dữ liệu mẫu, không phải nhà thật.') : 'Chưa có căn nào khớp. Nới bán kính, đổi mức giá, hoặc bấm dấu cộng để ghim một căn.' }),
-    ds.slice(0, 60).map(hang), ds.length > 60 ? h('p', { textContent: 'Còn ' + (ds.length - 60) + ' căn xa hơn. Thu nhỏ bán kính để xem gọn hơn.' }) : null,
+  mo('ds', 'Quanh vị trí đang chọn', h('p', { textContent: ds.length ? ds.length + ' căn trong ' + st.bk + ' km, gần nhất ở trên.' + (anMau() ? '' : ' Tin có chữ Mẫu là dữ liệu mẫu, không phải nhà thật.') : 'Chưa có căn nào khớp. Nới bán kính, đổi mức giá, hoặc bấm dấu cộng để ghim một căn.' }),
+    ds.slice(0, 60).map(hang), ngoai.length ? [h('h3', { textContent: 'Đã ghim, nằm ngoài vòng' }), ngoai.map(hang)] : null,
+    ds.length > 60 ? h('p', { textContent: 'Còn ' + (ds.length - 60) + ' căn xa hơn. Thu nhỏ bán kính để xem gọn hơn.' }) : null,
     THU ? null : h('p', { textContent: 'Căn anh ghim nằm trên máy này. Muốn xem ở máy khác thì chép ra rồi dán vào máy đó.' }),
     THU ? null : h('div', { className: 'nuts' }, nut('Chép căn đã ghim', e => ghim.length ? chep(MA + JSON.stringify(ghim.map(sach)), e.target) : bao('Anh chưa ghim căn nào.')), nut('Dán từ máy khác', dan)),
-    h('div', { className: 'nuts' }, nut(st.anMau ? 'Hiện tin mẫu' : 'Ẩn tin mẫu', () => { st.anMau = st.anMau ? 0 : 1; luu(); loc(); danhSach(); })));
+    h('div', { className: 'nuts' }, lk('Tìm nhà trên Guland', GULAND), nut(anMau() ? 'Hiện tin mẫu' : 'Ẩn tin mẫu', () => { st.hienMau = anMau() ? 1 : 0; luu(); loc(); danhSach(); })));
 }
 function the(t) {
   const td = t.ll.map(x => x.toFixed(6)).join(', ');
   mo('the', t.ten + (t.khu ? ', ' + t.khu : ''), h('div', { className: 'gia ' + t.l, textContent: giaDu(t) }),
     h('div', { className: 'so' }, t.dt ? h('span', {}, h('b', { textContent: so(t.dt) }), ' m²') : null, t.dt && t.l === 'ban' ? h('span', {}, h('b', { textContent: so(Math.round(t.gia / t.dt)) }), ' triệu/m²') : null, h('span', {}, 'cách ', h('b', { textContent: kc(map.distance(st.vt, t.ll)) }))),
     h('p', { textContent: t.mau ? 'Đây là dữ liệu mẫu để xem cách trang chạy, không phải nhà thật.' : t.gc || 'Căn anh tự ghim.' }),
-    h('div', { className: 'nuts' }, lk('Mở Google Maps', 'https://www.google.com/maps/search/?api=1&query=' + t.ll.map(x => x.toFixed(6)).join(','), 'c'), /^https:\/\//.test(t.link || '') ? lk('Mở tin gốc', t.link) : null, nut('Chép toạ độ', e => chep(td, e.target)), lk('Tra ở cổng quy hoạch', 'https://gisxaydung.tphcm.gov.vn'), t.mau ? null : nut('Sửa', () => form(t)), t.mau ? null : nut('Xoá căn này', () => { xoa(t.id); dong(); bao('Đã xoá căn ' + giaDu(t) + '.', 'Hoàn tác', () => them(t)); })));
+    h('div', { className: 'nuts' }, lk('Mở Google Maps', 'https://www.google.com/maps/search/?api=1&query=' + t.ll.map(x => x.toFixed(6)).join(','), 'c'), /^https:\/\//.test(t.link || '') ? lk('Mở tin gốc', t.link) : null, nut('Chép toạ độ', e => chep(td, e.target)), lk('Soi quy hoạch ở Guland', GULAND), lk('Tra ở cổng quy hoạch', 'https://gisxaydung.tphcm.gov.vn'), t.mau ? null : nut('Sửa', () => form(t)), t.mau ? null : nut('Xoá căn này', () => { xoa(t.id); dong(); bao('Đã xoá căn ' + giaDu(t) + '.', 'Hoàn tác', () => them(t)); })));
   if (!rong.matches) map.panInside(t.ll, { paddingTopLeft: [50, 150], paddingBottomRight: [80, $('to').offsetHeight + 30] });
 }
 
@@ -160,22 +167,39 @@ function dan() {
   } }, h('label', { className: 'o' }, 'Dán đoạn đã chép từ máy kia', h('textarea', { id: 'd-t', rows: 5 })), h('p', { id: 'd-loi', className: 'ban', role: 'alert' }), h('button', { className: 'b c', style: 'width:100%', textContent: 'Nhận các căn này' }));
   mo('dan', 'Dán từ máy khác', f);
 }
+// Đọc đoạn anh vừa dán: link, giá, diện tích, vị trí. Chỉ giữ các số này, không giữ phần chữ của tin.
+function docTin(s) {
+  s = s.normalize('NFC'); const link = (s.match(/https:\/\/[^\s"'<>]+/) || [''])[0].replace(/[.,;)]+$/, ''), c = s.replace(/https?:\/\/\S+/g, ' '), n = x => parseFloat(x.replace(',', '.')), ra = { link, q: ToaDo.tim(s) };
+  const ty = c.match(/(\d+(?:[.,]\d+)?)\s*t[ỷỉyi](?!\p{L})(?:(\d{1,3})(?!\d)|\s+(\d{1,3})\s*tr(?:iệu)?(?!\p{L})|\s+(\d{1,3})(?=\s*[,.;](?!\d)|\s*\n|\s*$|\s+\d))?/iu), tr = c.match(/(\d+(?:[.,]\d+)?)\s*tr(?:iệu)?(?!\p{L})(?!\s*\/\s*m)/iu), dt = c.match(/(\d+(?:[.,]\d+)?)\s*m(?:2|²)/i);
+  if (ty) { ra.l = 'ban'; const le = ty[2] || ty[4], trieu = ty[3]; ra.gia = n(ty[1]) + (trieu ? +trieu / 1000 : le ? parseFloat('0.' + le) : 0); }
+  else if (tr) { ra.l = /thuê|\/\s*th|một tháng|mỗi tháng/i.test(c) || n(tr[1]) < 200 ? 'thue' : 'ban'; ra.gia = ra.l === 'ban' ? n(tr[1]) / 1000 : n(tr[1]); }
+  if (dt) ra.dt = n(dt[1]); return ra;
+}
 function form(t = {}) {
   const o = (i, ten, tt = {}, k) => h('label', { className: 'o' }, ten, h(k ? 'select' : 'input', { id: i, ...tt }, k?.map(([v, c]) => h('option', { value: v, textContent: c }))));
-  let ll = t.ll || null; const l = t.l || (st.l === 'thue' ? 'thue' : 'ban');
-  const vt = o('g-td', 'Vị trí: dán toạ độ, hoặc link Google Maps', { value: ll ? ll.map(x => x.toFixed(6)).join(', ') : '', placeholder: '10.7905, 106.6870', autocomplete: 'off' });
+  const l = t.l || (st.l === 'thue' ? 'thue' : 'ban'), v = i => $(i).value.trim(), td = p => (p.lat ?? p[0]).toFixed(6) + ', ' + (p.lng ?? p[1]).toFixed(6);
+  const loi = s => { $('g-loi').textContent = s; if (s) $('g-loi').scrollIntoView({ block: 'center' }); };
+  const giuO = () => { const cu = [...f.querySelectorAll('input,select,textarea')].map(x => [x.id, x.value]); return () => { form(t); cu.forEach(([i, x]) => $(i).value = x); }; };
+  const dien = s => { const m = docTin(s), co = []; if (m.link) { $('g-link').value = m.link; co.push('link'); } if (m.gia) { $('g-l').value = m.l; $('g-gia').value = so(m.gia); co.push('giá'); } if (m.dt) { $('g-dt').value = so(m.dt); co.push('diện tích'); } if (m.q) { $('g-td').value = td(m.q); co.push('vị trí'); }
+    $('g-tb').textContent = co.length ? 'Đã điền ' + co.join(', ') + '. Anh xem lại' + (m.gia ? '' : ' và nhập giá') + ' rồi bấm Ghim.' : 'Đoạn vừa chép không có link hay giá. Anh nhập tay bên dưới.'; if (co.length && !m.gia) $('g-gia').focus(); };
   const f = h('form', { onsubmit: e => {
-    e.preventDefault(); const v = i => $(i).value.trim(), so1 = s => parseFloat(s.replace(/\s/g, '').replace(',', '.')), L2 = v('g-l'), g = so1(v('g-gia')), q = ToaDo.doc(v('g-td')), k = v('g-link');
-    if (!(g > 0)) return loi('Anh nhập giá bằng số, ví dụ 6,9.'); if (!q) return loi('Chưa đọc được vị trí. Link rút gọn maps.app.goo.gl không có toạ độ, anh chép toạ độ hoặc bấm Chọn trên bản đồ.'); if (k && !/^https:\/\//.test(k)) return loi('Link tin cần bắt đầu bằng https://');
-    const m = { id: t.id || 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), l: L2, gia: L2 === 'ban' ? Math.round(g * 1e5) / 100 : g, dt: so1(v('g-dt')) || 0, ten: v('g-ten') || 'Nhà', link: k, gc: v('g-gc'), khu: t.khu, ll: q.ll };
-    if (st.l !== 'het' && st.l !== m.l) st.l = m.l; st.muc = 0; const xa = map.distance(st.vt, m.ll); nuts(); luu(); them(m); map.setView(m.ll, Math.max(15, map.getZoom())); the(m);
-    if (xa > st.bk * 1000) bao('Căn này nằm ngoài vòng ' + st.bk + ' km nên chưa hiện nhãn.', 'Dời vòng tới', () => datVT(m.ll));
+    e.preventDefault(); const so1 = s => parseFloat(s.replace(/\s/g, '').replace(',', '.')), L2 = v('g-l'), g = so1(v('g-gia')), q = ToaDo.doc(v('g-td')), k = v('g-link');
+    if (!(g > 0)) return loi('Anh nhập giá bằng số, ví dụ 6,9.'); if (v('g-td') && !q) return loi('Chưa đọc được vị trí. Link rút gọn maps.app.goo.gl không có toạ độ, anh xoá ô này rồi bấm Ghim để chạm trên bản đồ.'); if (k && !/^https:\/\//.test(k)) return loi('Link tin cần bắt đầu bằng https://');
+    const m = { id: t.id || 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), l: L2, gia: L2 === 'ban' ? Math.round(g * 1e5) / 100 : g, dt: so1(v('g-dt')) || 0, ten: v('g-ten') || 'Nhà', link: k, gc: v('g-gc'), khu: t.khu }, dau = !ghim.length && !anMau();
+    const ghimVao = ll => {
+      m.ll = ll; if (st.l !== 'het' && st.l !== m.l) st.l = m.l; st.muc = 0; const xa = map.distance(st.vt, m.ll); nuts(); luu(); them(m); map.setView(m.ll, Math.max(15, map.getZoom()), { animate: false }); the(m);
+      if (xa > st.bk * 1000) bao('Đã ghim. Căn này nằm ngoài vòng ' + st.bk + ' km.', 'Dời vòng tới', () => datVT(m.ll)); else if (dau && anMau()) bao('Đã ghim. Tin mẫu tự ẩn, cần thì bật lại trong danh sách.'); };
+    if (q) return ghimVao(q.ll);
+    const lai = giuO(); $('to').hidden = true; cham('Chạm vào chỗ căn nhà, là ghim xong.', p => ghimVao([p.lat, p.lng]), lai);
   } },
-    h('div', { className: 'hai' }, o('g-l', 'Loại tin', {}, [['ban', 'Bán (tỷ)'], ['thue', 'Cho thuê (triệu/tháng)']]), o('g-gia', 'Giá', { inputMode: 'decimal', value: t.gia ? so(t.l === 'ban' ? t.gia / 1000 : t.gia) : '', placeholder: '6,9', autocomplete: 'off' }), o('g-ten', 'Loại nhà', { value: t.ten || '', placeholder: 'Nhà trong hẻm' }), o('g-dt', 'Diện tích m²', { inputMode: 'decimal', value: t.dt || '', placeholder: '52', autocomplete: 'off' })),
-    vt, nut('Chọn trên bản đồ', e => { e.preventDefault(); const cu = [...f.querySelectorAll('input,select,textarea')].map(x => [x.id, x.value]); $('to').hidden = true; cham('Chạm vào chỗ căn nhà trên bản đồ.', p => { form(t); cu.forEach(([i, v]) => $(i).value = v); $('g-td').value = p.lat.toFixed(6) + ', ' + p.lng.toFixed(6); }, () => { form(t); cu.forEach(([i, v]) => $(i).value = v); }); }),
-    o('g-link', 'Link tin gốc, nếu có', { value: t.link || '', placeholder: 'https://', inputMode: 'url', autocomplete: 'off' }), h('label', { className: 'o' }, 'Ghi chú', h('textarea', { id: 'g-gc', rows: 2, value: t.gc || '' })),
+    t.id ? null : [h('div', { className: 'nuts', style: 'margin-top:4px' }, lk('Mở Guland', GULAND), nut('Dán tin vừa chép', async e => { e.preventDefault(); try { dien(await navigator.clipboard.readText()); } catch { $('g-tb').textContent = 'Máy chưa cho đọc phần vừa chép. Anh giữ ngón tay vào ô bên dưới rồi chọn Dán.'; } }, 'c')), h('p', { id: 'g-tb', role: 'status', textContent: 'Thấy căn hay trên Guland, anh chép link hoặc đoạn tin, về đây bấm Dán.' })],
+    o('g-link', 'Link tin gốc', { value: t.link || '', placeholder: 'Dán link hoặc đoạn tin vào đây', autocomplete: 'off', oninput: e => { const x = e.target.value; if (!t.id && /https:\/\/\S/.test(x) && e.inputType !== 'insertText' && e.inputType !== 'deleteContentBackward') dien(x); } }),
+    h('div', { className: 'hai' }, o('g-l', 'Loại tin', {}, [['ban', 'Bán (tỷ)'], ['thue', 'Cho thuê (triệu/tháng)']]), o('g-gia', 'Giá', { inputMode: 'decimal', value: t.gia ? so(t.l === 'ban' ? t.gia / 1000 : t.gia) : '', placeholder: '6,9', autocomplete: 'off' }), o('g-ten', 'Loại nhà', { value: t.ten || '', placeholder: 'Nhà trong hẻm' }), o('g-dt', 'Diện tích m²', { inputMode: 'decimal', value: t.dt ? so(t.dt) : '', placeholder: '52', autocomplete: 'off' })),
+    o('g-td', 'Vị trí: để trống thì chạm trên bản đồ sau', { value: t.ll ? td(t.ll) : '', placeholder: 'Toạ độ hoặc link Google Maps', autocomplete: 'off' }),
+    h('div', { className: 'nuts' }, nut('Chạm trên bản đồ', e => { e.preventDefault(); const lai = giuO(); $('to').hidden = true; cham('Chạm vào chỗ căn nhà trên bản đồ.', p => { lai(); $('g-td').value = td(p); }, lai); }),
+      THU || !navigator.geolocation ? null : nut('Chỗ tôi đang đứng', e => { e.preventDefault(); const b = e.target; b.textContent = 'Đang định vị'; navigator.geolocation.getCurrentPosition(p => { b.textContent = 'Chỗ tôi đang đứng'; if ($('g-td')) $('g-td').value = td([p.coords.latitude, p.coords.longitude]); }, () => { b.textContent = 'Chưa định vị được'; }, { enableHighAccuracy: true, timeout: 12000 }); })),
+    h('label', { className: 'o' }, 'Ghi chú', h('textarea', { id: 'g-gc', rows: 2, value: t.gc || '' })),
     h('p', { id: 'g-loi', className: 'ban', role: 'alert' }), h('button', { className: 'b c', style: 'width:100%', textContent: t.id ? 'Lưu thay đổi' : 'Ghim căn này' }));
-  const loi = s => { $('g-loi').textContent = s; $('g-loi').scrollIntoView({ block: 'center' }); };
   mo('form', t.id ? 'Sửa căn đã ghim' : 'Ghim căn nhà', f); $('g-l').value = l;
 }
 
@@ -205,7 +229,13 @@ const AnhQH = L.Layer.extend({
   ap(z, g) { const k = 2 ** z, [a, b, x, y] = this.T; this.i.style.transform = `matrix(${a * k},${b * k},${-b * k},${a * k},${x * k - g.x},${y * k - g.y})`; },
   anh(ll) { const p = TR.latLngToPoint(ll, 0), [a, b, x, y] = this.T, u = p.x - x, v = p.y - y, n = a * a + b * b; return [(a * u + b * v) / n, (a * v - b * u) / n]; }
 });
-const tinh2 = (p1, q1, p2, q2) => { const u = p2[0] - p1[0], v = p2[1] - p1[1], n = u * u + v * v, X = q2.x - q1.x, Y = q2.y - q1.y, a = (u * X + v * Y) / n, b = (u * Y - v * X) / n; return [a, b, q1.x - a * p1[0] + b * p1[1], q1.y - b * p1[0] - a * p1[1]]; };
+// P: các cặp [điểm trên ảnh, điểm trên bản đồ]. Từ 3 cặp trở lên thì lấy vị trí lệch ít nhất, và cho biết lệch bao nhiêu mét.
+const tinhKhop = P => {
+  const n = P.length, tb = f => P.reduce((c, x) => c + f(x), 0) / n, px = tb(x => x[0][0]), py = tb(x => x[0][1]), qx = tb(x => x[1].x), qy = tb(x => x[1].y); let m = 0, a = 0, b = 0;
+  for (const [p, q] of P) { const u = p[0] - px, v = p[1] - py, X = q.x - qx, Y = q.y - qy; m += u * u + v * v; a += u * X + v * Y; b += u * Y - v * X; }
+  a /= m; b /= m; return [a, b, qx - a * px + b * py, qy - b * px - a * py];
+};
+const lech = (P, [a, b, x, y]) => Math.sqrt(P.reduce((c, [p, q]) => c + (a * p[0] - b * p[1] + x - q.x) ** 2 + (b * p[0] + a * p[1] + y - q.y) ** 2, 0) / P.length) * 156543.034 * Math.cos(TR.pointToLatLng(L.point(P[0][1]), 0).lat * Math.PI / 180);
 const MAUSD = [[/xanh|công viên|cây/i, '#4c9a3f'], [/mặt nước|sông|rạch|kênh|hồ/i, '#5aa9d6'], [/giao thông|đường|bãi xe|bến/i, '#8b9096'], [/công nghiệp|kho|cảng/i, '#8a5fa8'], [/giáo dục|trường/i, '#d8579b'], [/y tế|bệnh viện/i, '#e06a6a'], [/công cộng|dịch vụ|thương mại|hỗn hợp/i, '#d9482b'], [/ở|dân cư/i, '#e9b32a']];
 const mauO = p => { const s = Object.entries(p || {}).filter(([k]) => /ch.c.?n.ng|loai|loại|su.?dung|sử dụng|landuse|ten|tên|qh/i.test(k)).map(x => x[1]).join(' '); return (MAUSD.find(([r]) => r.test(s)) || [0, '#6b7178'])[1]; };
 const veQH = L.canvas({ pane: 'qh', padding: .3 });
@@ -214,7 +244,7 @@ function lopGeo(g) {
     onEachFeature: (f, l) => { l.on('click', e => { if (chonDiem) return; L.DomEvent.stop(e); const p = Object.entries(f.properties || {}).filter(([, v]) => v !== null && v !== '' && typeof v !== 'object').slice(0, 14); mo('o', 'Ô quy hoạch', p.map(([k, v]) => h('div', { className: 'lop' }, h('span', {}, h('small', { textContent: k }), String(v)))), h('p', { textContent: 'Chỉ để tham khảo. Cần căn cứ chính thức thì xin văn bản ở Sở Quy hoạch - Kiến trúc.' })); }); } });
 }
 const idb = f => new Promise((ok, sai) => { const r = indexedDB.open('bdnd', 1); r.onupgradeneeded = () => r.result.createObjectStore('lop', { keyPath: 'id' }); r.onerror = () => sai(r.error); r.onsuccess = () => { const t = r.result.transaction('lop', 'readwrite'), q = f(t.objectStore('lop')); t.oncomplete = () => { ok(q.result); r.result.close(); }; t.onerror = t.onabort = () => sai(t.error); }; });
-const giu = async x => { try { await idb(s => s.put({ id: x.id, ten: x.ten, k: x.k, d: x.d, T: x.o?.T, bat: x.bat })); } catch { bao('Lớp này chỉ giữ tới khi anh đóng trang, vì máy không cho lưu.'); } };
+const giu = async x => { try { await idb(s => s.put({ id: x.id, ten: x.ten, k: x.k, d: x.d, T: x.o?.T, P: x.P, bat: x.bat })); } catch { bao('Lớp này chỉ giữ tới khi anh đóng trang, vì máy không cho lưu.'); } };
 let lops = [];
 const dung = x => { x.o = x.k === 'anh' ? new AnhQH(URL.createObjectURL(x.d), x.T) : lopGeo(x.d); if (x.bat) x.o.addTo(map); return x; };
 const datMo = () => { map.getPane('qh').style.opacity = st.mo; };
@@ -240,13 +270,17 @@ $('f-geo').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { const d = JSON.parse(await f.text()), x = dung({ id: 'q' + Date.now().toString(36), ten: f.name.replace(/\.\w+$/, '').slice(0, 60), k: 'geo', d, bat: true }), b = x.o.getBounds(); if (!b.isValid()) throw 0; lops.push(x); giu(x); bangLop(); map.fitBounds(b); } catch { bao('File này không phải GeoJSON, hoặc không có hình vẽ.'); }
 };
-async function khop(x) {
+async function khop(x, them = false) {
   if (!x.bat) { x.bat = true; x.o.addTo(map); } dang = ''; $('to').hidden = true; nhan.remove();
   const cu = x.o.T, pane = map.getPane('qh'), hoi = (t, anh) => new Promise((ok, sai) => { pane.style.opacity = anh ? 1 : 0; cham(t, ok, sai); });
+  const cap = async (a, b) => { const p = x.o.anh(await hoi(a, 1)), q = TR.latLngToPoint(await hoi(b, 0), 0); return [p, { x: q.x, y: q.y }]; };
   try {
-    const p1 = x.o.anh(await hoi('1/4. Chạm một điểm dễ nhận trên ảnh, như ngã tư.', 1)), q1 = TR.latLngToPoint(await hoi('2/4. Chạm đúng điểm đó trên bản đồ.', 0), 0), p2 = x.o.anh(await hoi('3/4. Chạm điểm thứ hai trên ảnh, càng xa điểm đầu càng khớp.', 1)), q2 = TR.latLngToPoint(await hoi('4/4. Chạm đúng điểm đó trên bản đồ.', 0), 0);
-    if (Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) < 10 || q1.distanceTo(q2) < 1e-7) throw 'gan'; x.o.T = tinh2(p1, q1, p2, q2); x.o.dat(); giu(x); bao('Đã khớp. Kéo độ đậm trong nút Lớp để xem nền bên dưới.');
-  } catch (l) { x.o.T = cu; x.o.dat(); if (l === 'gan') bao('Hai điểm gần nhau quá, anh thử lại với hai điểm xa hơn.', 'Khớp lại', () => khop(x)); }
+    const P = them ? [...x.P, await cap('Chạm thêm một điểm trên ảnh, xa các điểm trước.', 'Chạm đúng điểm đó trên bản đồ.')] : [await cap('1/4. Chạm một điểm dễ nhận trên ảnh, như ngã tư.', '2/4. Chạm đúng điểm đó trên bản đồ.'), await cap('3/4. Chạm điểm thứ hai trên ảnh, càng xa điểm đầu càng khớp.', '4/4. Chạm đúng điểm đó trên bản đồ.')];
+    if (!them && (Math.hypot(P[1][0][0] - P[0][0][0], P[1][0][1] - P[0][0][1]) < 10 || Math.hypot(P[1][1].x - P[0][1].x, P[1][1].y - P[0][1].y) < 1e-7)) throw 'gan';
+    x.P = P; x.o.T = tinhKhop(P); x.o.dat(); giu(x); const m = Math.round(lech(P, x.o.T));
+    bao(P.length < 3 ? 'Đã khớp 2 điểm. Thêm điểm thứ ba thì trang báo được ảnh lệch mấy mét.' : 'Đã khớp ' + P.length + ' điểm, lệch trung bình ' + m + ' m.' + (m > 30 ? ' Lệch nhiều, có thể một điểm chạm nhầm. Vào nút Lớp bấm Khớp lại.' : ''), 'Thêm điểm', () => khop(x, true), true);
+    setTimeout(() => { if (/^Đã khớp/.test($('bao-t').textContent)) $('bao').hidden = true; }, 15000);
+  } catch (l) { x.o.T = cu; x.o.dat(); if (l === 'gan') bao('Hai điểm gần nhau quá, anh thử lại với hai điểm xa hơn.', 'Khớp lại', () => khop(x)); else if (l) console.error(l); }
   datMo(); nhan.addTo(map);
 }
 
