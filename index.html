@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>Bản đồ nhà đất quanh tôi</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="bieu-tuong.png"><link rel="icon" href="bieu-tuong.png">
+<meta name="apple-mobile-web-app-title" content="Nhà đất"><meta name="theme-color" content="#c9410a">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b1d1f);--bg2:light-dark(#f2f3f3,#292c2f);--ink:light-dark(#17191b,#f1f2f2);--ink2:light-dark(#5a6066,#a9b0b6);--line:light-dark(#dfe2e4,#3a3f43);--ban:light-dark(#c9410a,#ff7a3d);--thue:light-dark(#0b6a86,#4db8d6);--on:light-dark(#fff,#17191b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Be Vietnam Pro',system-ui,sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+#map{position:absolute;inset:0;background:#e9e6e0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--thue);outline-offset:2px}
+.leaflet-container{font:inherit}.leaflet-control-attribution{font-size:11px;color:#333}
+#top{position:absolute;z-index:900;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;max-width:440px;pointer-events:none}
+#top>*{pointer-events:auto}
+.the{background:var(--bg);border-radius:14px;box-shadow:0 2px 10px #0003}
+#loai{display:flex;padding:4px}
+#loai button{flex:1;min-height:44px;border-radius:10px;font-weight:600}
+#loai button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#loai [data-l=ban][aria-pressed=true]{background:var(--ban);color:var(--on)}
+#loai [data-l=thue][aria-pressed=true]{background:var(--thue);color:var(--on)}
+#hang{display:flex;gap:8px}
+#hang select{border:0;min-height:44px;padding:0 30px 0 12px;flex:1;font-weight:500;appearance:none;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23858c93' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center/12px 8px}
+#nut{position:absolute;z-index:900;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+#nut button{width:52px;height:52px;border-radius:50%;background:var(--bg);box-shadow:0 2px 10px #0004;display:grid;place-items:center}
+#nut svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#nut .co{color:var(--ban)}
+#duoi{position:absolute;z-index:890;left:12px;bottom:calc(24px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 16px;text-align:start}
+#duoi b{display:block;font-size:16px;line-height:1.25}#duoi small{font-size:13px;color:var(--ink2)}
+#bao{position:absolute;z-index:1200;left:12px;right:12px;margin:auto;max-width:440px;top:calc(124px + env(safe-area-inset-top));padding:12px 14px;display:flex;gap:12px;align-items:center;background:var(--ink);color:var(--bg);border-radius:14px}
+#bao span{flex:1}#bao button{min-height:44px;padding:0 8px;font-weight:600;text-decoration:underline;flex:none}
+#to{position:absolute;z-index:1000;left:0;right:0;bottom:0;max-height:min(74%,640px);background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -4px 24px #0004;display:flex;flex-direction:column}
+#to header{display:flex;align-items:center;gap:8px;padding:12px 8px 4px 18px}
+#to h2{margin:0;font-size:20px;line-height:1.25;flex:1}
+#dong{width:44px;height:44px;font-size:28px;line-height:1;color:var(--ink2)}
+#nd{overflow:auto;overscroll-behavior:contain;padding:4px 18px calc(22px + env(safe-area-inset-bottom))}
+#nd p{margin:8px 0;color:var(--ink2);font-size:15px}
+#nd h3{font-size:16px;margin:20px 0 6px}
+.gia{font-size:30px;font-weight:700;line-height:1.15}.ban{color:var(--ban)}.thue{color:var(--thue)}
+.so{display:flex;flex-wrap:wrap;gap:4px 20px;margin:10px 0}.so b{font-weight:600}
+.nuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0 4px}
+.b{min-height:48px;border-radius:12px;background:var(--bg2);font-weight:600;padding:8px 14px;display:grid;place-items:center;text-align:center;color:inherit;text-decoration:none}
+.b.c{background:var(--ink);color:var(--bg)}
+.dong{display:grid;grid-template-columns:1fr auto;gap:0 12px;width:100%;text-align:start;padding:12px 0;border-top:1px solid var(--line)}
+.dong b{font-size:17px}.dong small{color:var(--ink2);font-size:14px}
+.dong small:nth-of-type(odd){text-align:end}
+label.o{display:block;font-size:14px;font-weight:500;margin:12px 0}
+label.o input,label.o select,label.o textarea{display:block;width:100%;margin-top:4px;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--bg2);padding:10px 12px;font-size:16px;font-weight:400}
+.hai{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.lop{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);min-height:56px}
+.lop span{flex:1;overflow-wrap:anywhere}.lop small{display:block;color:var(--ink2);font-size:13px}
+.lop input{width:24px;height:24px;accent-color:var(--thue)}.lop button{min-height:44px;padding:0 6px;color:var(--ink2);text-decoration:underline;font-size:14px}
+input[type=range]{width:100%;height:44px;accent-color:var(--thue);margin:0}
+.ten{display:grid;place-items:center;border-radius:99px;border:2px solid;background:#fff;font-size:13.5px;font-weight:600;white-space:nowrap;box-shadow:0 1px 3px #0004;line-height:1}
+.ten.ban{color:#c9410a}.ten.thue{color:#0b6a86}.ten.n{color:#fff;border-color:#fff;background:#c9410a}.ten.n.thue{background:#0b6a86}
+.ten.g::after{content:"";position:absolute;top:-4px;right:2px;width:10px;height:10px;border-radius:50%;background:#17191b;border:2px solid #fff}
+.toi{border-radius:50%;background:#1463e0;border:4px solid #fff;box-shadow:0 0 0 2px #1463e0,0 2px 6px #0006}
+.anhqh{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none!important;max-height:none!important}
+.mauqh{font:600 13px/1.2 'Be Vietnam Pro',sans-serif;color:#17191b;text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;white-space:normal}
+@media(min-width:900px){#top{width:380px}#to{left:12px;right:auto;width:380px;top:134px;bottom:44px;max-height:none;border-radius:16px}#duoi{display:none}#nut{bottom:120px}#bao{left:410px;right:80px;top:14px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="map"></div>
+<div id="top">
+ <div id="loai" class="the" role="group" aria-label="Loại tin"><button data-l="ban">Bán</button><button data-l="thue">Cho thuê</button><button data-l="het">Cả hai</button></div>
+ <div id="hang"><select id="bk" class="the" aria-label="Bán kính"><option value="1">Trong 1 km</option><option value="2">Trong 2 km</option><option value="3">Trong 3 km</option><option value="5">Trong 5 km</option></select><select id="muc" class="the" aria-label="Mức giá"></select></div>
+</div>
+<div id="nut">
+ <button id="n-them" aria-label="Ghim căn nhà" title="Ghim căn nhà"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+ <button id="n-lop" aria-label="Lớp quy hoạch" title="Lớp quy hoạch"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg></button>
+ <button id="n-vt" aria-label="Vị trí của tôi" title="Vị trí của tôi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg></button>
+</div>
+<button id="duoi" class="the"><span><b id="dem"></b><small id="ghi">Xem danh sách</small></span></button>
+<div id="bao" role="status" hidden><span id="bao-t"></span><button id="bao-n"></button></div>
+<section id="to" hidden aria-labelledby="to-t"><header><h2 id="to-t"></h2><button id="dong" aria-label="Đóng">×</button></header><div id="nd"></div></section>
+<input type="file" id="f-anh" accept="image/*" hidden><input type="file" id="f-geo" accept=".geojson,.json,application/json,application/geo+json" hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="toado.js"></script>
+<script src="app.js"></script>
+</body></html>

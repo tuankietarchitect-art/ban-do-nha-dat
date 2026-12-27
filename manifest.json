@@ -1,0 +1,16 @@
+{
+ "name": "Bản đồ nhà đất quanh tôi",
+ "short_name": "Nhà đất",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#c9410a",
+ "icons": [
+  {
+   "src": "bieu-tuong.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
