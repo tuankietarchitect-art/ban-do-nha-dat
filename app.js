@@ -47,10 +47,15 @@ const toi = L.marker(st.vt, { icon: L.divIcon({ className: 'toi', iconSize: [20,
 const nhan = L.layerGroup().addTo(map);
 
 /* ---------- Lọc, gom nhóm, vẽ nhãn ---------- */
+// Tin mẫu nằm ở trung tâm TP.HCM. Đứng ở nơi khác thì dời cả cụm mẫu về quanh chỗ đó để vẫn thử được.
+function mauQuanh() {
+  const G = [10.7905, 106.6862]; if (map.distance(G, st.vt) < 4000) return MAU;
+  const a = st.vt[0] - G[0], b = st.vt[1] - G[1]; return MAU.map(t => ({ ...t, khu: '', ll: [t.ll[0] + a, t.ll[1] + b] }));
+}
 let ds = [];
 function loc() {
   const m = MUC[st.l][st.muc] || MUC[st.l][0], c = L.latLng(st.vt);
-  ds = [...(st.anMau ? [] : MAU), ...ghim].filter(t => (st.l === 'het' || t.l === st.l) && t.gia >= m[1] && t.gia < m[2]).map(t => ({ ...t, d: map.distance(c, t.ll) })).filter(t => t.d <= st.bk * 1000).sort((a, b) => a.d - b.d);
+  ds = [...(st.anMau ? [] : mauQuanh()), ...ghim].filter(t => (st.l === 'het' || t.l === st.l) && t.gia >= m[1] && t.gia < m[2]).map(t => ({ ...t, d: map.distance(c, t.ll) })).filter(t => t.d <= st.bk * 1000).sort((a, b) => a.d - b.d);
   const nB = ds.filter(t => t.l === 'ban').length, nT = ds.length - nB;
   $('dem').textContent = st.l === 'het' ? nB + ' bán, ' + nT + ' cho thuê' : ds.length + ' căn ' + (st.l === 'ban' ? 'đang bán' : 'cho thuê');
   $('ghi').textContent = st.anMau ? 'Căn anh đã ghim' : 'Dữ liệu mẫu, chạm để xem danh sách';
